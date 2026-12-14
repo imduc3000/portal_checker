@@ -3,7 +3,7 @@
 ## 🎯 Mục tiêu
 
 Setup GitHub Actions để tự động:
-- Chạy script mỗi 30 phút
+- Chạy script lúc 12h và 20h hằng ngày (giờ Việt Nam)
 - Check thông báo mới
 - Gửi Telegram
 - **Persist state** (seen_notifications.json)
@@ -94,7 +94,7 @@ cat .github/workflows/checker.yml
 ```
 
 **Should see:**
-- `schedule: cron: '*/30 * * * *'` → Chạy mỗi 30 phút
+- `schedule: cron: '0 5,13 * * *'` → Chạy lúc 12h và 20h hằng ngày (giờ Việt Nam)
 - Environment variables từ secrets
 - Auto-commit step
 
@@ -179,7 +179,7 @@ git push origin main
 
 ## 📅 Bước 8: Schedule đã active!
 
-Workflow giờ sẽ tự động chạy **mỗi 30 phút**.
+Workflow giờ sẽ tự động chạy **lúc 12h và 20h hằng ngày (giờ Việt Nam)**.
 
 **Next runs:**
 - 00:00, 00:30, 01:00, 01:30, ...
@@ -278,7 +278,7 @@ Tool của bạn giờ chạy **tự động 24/7** trên GitHub! 🎉
 
 **Flow hoạt động:**
 ```
-GitHub Actions (mỗi 30 phút)
+GitHub Actions (lúc 12h và 20h hằng ngày (giờ Việt Nam))
     ↓
 Login Portal → Check API
     ↓

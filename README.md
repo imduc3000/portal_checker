@@ -1,6 +1,6 @@
 # TDTU Portal Notification Checker
 
-Automated notification system for TDTU student portal - checks every 30 minutes and sends to Telegram, with optional Zalo group delivery in parallel.
+Automated notification system for TDTU student portal - checks daily at 12:00 and 20:00 Vietnam time and sends to Telegram, with optional Zalo group delivery in parallel.
 
 **Zalo setup:** [Add Zalo while keeping Telegram](ZALO_SETUP.md). Each channel records confirmed deliveries independently; failed sends are retried while the announcement remains available from the Portal API.
 
@@ -12,7 +12,7 @@ Automated notification system for TDTU student portal - checks every 30 minutes 
 
 ## Features
 
-- **Automated Checking**: Runs every 30 minutes via GitHub Actions
+- **Automated Checking**: Runs daily at 12:00 and 20:00 Vietnam time via GitHub Actions
 - **Telegram Notifications**: Instant alerts to your phone
 - **State Persistence**: Git auto-commit prevents duplicate notifications
 - **Group Support**: Share with friends via Telegram groups
@@ -94,7 +94,7 @@ portal_checker2/
 
 ```mermaid
 graph LR
-    A[GitHub Actions<br/>Every 30 min] --> B[Login Portal]
+    A[GitHub Actions<br/>12:00 and 20:00 UTC+7] --> B[Login Portal]
     B --> C[Check API]
     C --> D{New notifications?}
     D -->|Yes| E[Send Telegram]
@@ -116,9 +116,7 @@ graph LR
 
 ```yaml
 schedule:
-  - cron: '*/30 * * * *'  # Every 30 minutes (default)
-  - cron: '*/15 * * * *'  # Every 15 minutes
-  - cron: '0 8,12,17 * * *'  # 8am, 12pm, 5pm only
+  - cron: '0 5,13 * * *'  # UTC, equivalent to 12:00 and 20:00 in Vietnam
 ```
 
 Use [crontab.guru](https://crontab.guru) to generate schedules.

@@ -2,8 +2,8 @@ name: TDTU Portal Checker
 
 on:
   schedule:
-    # Chạy mỗi 30 phút
-    - cron: '*/30 * * * *'
+    # Chạy lúc 12h và 20h hằng ngày (giờ Việt Nam)
+    - cron: '0 5,13 * * *'
   
   workflow_dispatch:
     inputs:
