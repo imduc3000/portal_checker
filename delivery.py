@@ -1,4 +1,6 @@
 """Independent delivery ledgers; only IDs/hashes are persisted, never message bodies."""
+from datetime import datetime, timedelta
+from personality import VN, notice, reminders, topic, latest
 import hashlib
 import json
 import os
@@ -70,30 +72,69 @@ def send(name, config, text):
         return False
 
 
-def deliver(items, state, channels, sender=send, persist=save_state):
+def effect(config, method, **fields):
+    token, chat = config
+    try:
+        requests.post(f'https://bot-api.zaloplatforms.com/bot{token}/{method}',
+                      json={'chat_id': chat, **fields}, timeout=4)
+    except requests.RequestException:
+        pass  # Optional effects must never cause a retry of a delivered message.
+
+
+def preview(fetch, sender=send):
+    items = fetch() or []
+    config = (os.getenv('ZALO_BOT_TOKEN', '').strip(), os.getenv('ZALO_CHAT_ID', '').strip())
+    if not items or not all(config):
+        raise CheckerError("Missing Zalo settings or no announcements")
+    item = latest(items)
+    today = datetime.now(VN).date()
+    text = '[TEST] ' + notice(item, today)
+    if len(split_text(text, 2000)) > 1:
+        text = '[TEST] ' + notice(dict(item, summary='… Xem nội dung tại liên kết gốc.'), today)
+    if len(split_text(text, 2000)) > 1 or not sender('zalo', config, text):
+        raise CheckerError("Preview failed")
+    print(f"Zalo accepted one preview, ID {int(item['id'])}")
+
+
+def deliver(items, state, channels, sender=send, persist=save_state, today=None):
+    today = today or datetime.now(VN).date()
     failures = []
     for name, config in channels.items():
         ledger = state['deliveries'][name]
         sent = set(str(key) for key in ledger['sent_ids'])
         count = 0
+        due = dict(reminders(items, ledger, today)) if name == 'zalo' else {}
+        tomorrow = (today + timedelta(days=1)).isoformat()
+        def reminder_id(key):
+            return f'remind:{key}:{tomorrow}'
+
         for item in items:
             key = str(item['id'])
             if key in sent:
                 continue
             text = (f"🔔 Thông báo Portal TDTU\n\n📌 {item['title']}\n"
                     f"📅 {item['date']}\n\n{item['summary']}\n\n🔗 {item['link']}")
+            if name == 'zalo' and key not in ledger['partial']:
+                text = notice(item, today)
+                if sender is send:
+                    effect(config, 'sendChatAction', action='typing')
+            elif name == 'zalo' and ledger['partial'][key].get('format_day'):
+                text = notice(item, datetime.fromisoformat(ledger['partial'][key]['format_day']).date())
             parts = split_text(text, 2000 if name == 'zalo' else 4000)
             digest = hashlib.sha256(text.encode()).hexdigest()
             progress = ledger['partial'].get(key, {})
             start = progress.get('next', 0) if progress.get('digest') == digest else 0
             if type(start) is not int or not 0 <= start <= len(parts):
                 raise ValueError('Invalid partial progress')
+            format_day = progress.get('format_day', today.isoformat()) if name == 'zalo' and (not progress or 'format_day' in progress) else None
             failed = False
             for index in range(start, len(parts)):
                 if not sender(name, config, parts[index]):
                     failed = True
                     break
                 ledger['partial'][key] = {'digest': digest, 'next': index + 1}
+                if format_day:
+                    ledger['partial'][key]['format_day'] = format_day
                 persist(state)
             if failed:
                 failures.append(name)
@@ -102,8 +143,25 @@ def deliver(items, state, channels, sender=send, persist=save_state):
             ledger['sent_ids'].append(key)
             ledger['partial'].pop(key, None)
             sent.add(key)
+            if key in due:
+                ledger['sent_ids'].append(reminder_id(key))
+                sent.add(reminder_id(key))
             persist(state)
             count += 1
+            if name == 'zalo' and sender is send and topic(item)[0] == '🎉 NGHỈ HỌC':
+                effect(config, 'sendSticker', sticker='0e078a2fb66a5f34067b')
+        if name == 'zalo':
+            persist(state)
+            for key, message in due.items():
+                tag = reminder_id(key)
+                if key not in sent or tag in sent or name in failures:
+                    continue
+                if not sender(name, config, message):
+                    failures.append(name)
+                    break
+                ledger['sent_ids'].append(tag)
+                persist(state)
+                print('zalo: one reminder delivered')
         print(f'{name}: {count} announcements delivered')
     return failures
 
@@ -124,6 +182,9 @@ def run(fetch):
     try:
         if not channels:
             raise ValueError('No configured channels')
+        if os.getenv('ZALO_PREVIEW') == 'true':
+            preview(fetch)
+            return 0
         stage = 'state load'
         state = load_state()
         stage = 'Portal fetch'

@@ -193,3 +193,19 @@ Issues? Questions? Open an issue or reach out via regret1505@gmail.com!
 ---
 
 **Made with ❤️ for TDTU students**
+
+### Zalo personality and reminders
+
+Zalo adds a topic and a short comment to ordinary announcements. Sensitive
+notices skip jokes. Holiday notices can include a sticker. Telegram keeps
+the original format. No extra paid service is required.
+
+Only explicit deadlines with a full numeric date in the title or summary
+are eligible. Attachments are not scanned. Zalo sends one reminder on the
+preceding calendar day in Vietnam, normally at noon, with the evening run
+as fallback. New notices received that day include the reminder inline.
+State stores notice IDs and due dates, never the announcement text.
+When a notice leaves the feed, the last known date and a link are used.
+
+For one Zalo-only preview, select preview_latest in Run workflow.
+This sends a real [TEST] message without updating delivery state.

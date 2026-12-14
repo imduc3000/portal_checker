@@ -7,6 +7,10 @@ on:
   
   workflow_dispatch:
     inputs:
+      preview_latest:
+        description: 'Chỉ gửi 1 tin Portal mới nhất [TEST] qua Zalo'
+        type: boolean
+        default: false
       send_zalo_test:
         description: 'Gửi 1 tin kiểm tra vào nhóm Zalo'
         type: boolean
@@ -40,7 +44,7 @@ jobs:
       
       - name: Send one Zalo test message
         id: zalo_test
-        if: github.event_name == 'workflow_dispatch' && inputs.send_zalo_test
+        if: github.event_name == 'workflow_dispatch' && inputs.send_zalo_test && !inputs.preview_latest
         continue-on-error: true
         env:
           ZALO_BOT_TOKEN: ${{ secrets.ZALO_BOT_TOKEN }}
@@ -63,6 +67,7 @@ jobs:
         id: checker
         continue-on-error: true
         env:
+          ZALO_PREVIEW: ${{ inputs.preview_latest }}
           PORTAL_USERNAME: ${{ secrets.PORTAL_USERNAME }}
           PORTAL_PASSWORD: ${{ secrets.PORTAL_PASSWORD }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -75,6 +80,7 @@ jobs:
         run: python news_checker.py
       
       - name: 💾 Commit updated seen_notifications.json
+        if: ${{ !inputs.preview_latest }}
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "GitHub Actions Bot"
@@ -82,6 +88,7 @@ jobs:
           git diff --quiet && git diff --staged --quiet || git commit -m "🤖 Update seen notifications [skip ci]"
       
       - name: 📤 Push changes
+        if: ${{ !inputs.preview_latest }}
         run: git push
 
       - name: Report delivery failures
