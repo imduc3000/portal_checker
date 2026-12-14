@@ -1,5 +1,6 @@
+from __future__ import annotations
 import os
-import json
+from delivery import CheckerError
 from typing import List, Dict
 
 import requests
@@ -16,43 +17,27 @@ def check_for_update() -> List[Dict] | None:
 
 
     session = requests.Session()
-    session.headers.update ({
-        "User-Agent": header
-    })
+    if header:
+        session.headers.update({"User-Agent": header})
 
     payload = {
         'user': username,
         'pass': password
     }
 
-    try:
-        response = session.post(login_url, data=payload, timeout=20)
-        response.raise_for_status()
-
-        response_data = response.json() #return result & url as dict. 
-
-        if "url" in response_data:
-            print("Login Successfully!")
-            session.get(response_data["url"], timeout=20).raise_for_status() # Url contains token to login.
-            
-        else:
-            raise RuntimeError("Portal login failed")
-        
-    except requests.exceptions.RequestException as e:
-        raise RuntimeError("Portal login request failed") from None
-       
-    try:
-        api_response = session.get(api_url, timeout=10)
-        api_response.raise_for_status()
-
-        api_data = api_response.json()
+    with session:
+        data = portal_request("login", session.post, login_url, data=payload)
+        if not isinstance(data, dict) or not isinstance(data.get("url"), str) or not data["url"]:
+            raise CheckerError("Portal login: missing session URL")
+        portal_request("session", session.get, data["url"], expect_json=False)
+        api_data = portal_request("announcements", session.get, api_url)
         if not isinstance(api_data, list):
-            raise RuntimeError('Unexpected Portal response')
+            raise CheckerError("Portal announcements: expected a list")
         new_notifications = []
 
         for item in api_data:
             if not isinstance(item, dict) or item.get('id') is None:
-                raise RuntimeError('Invalid announcement ID')
+                raise CheckerError('Portal announcements: invalid ID')
             item_id = str(item['id'])
 
             new_notifications.append({
@@ -70,11 +55,36 @@ def check_for_update() -> List[Dict] | None:
             print(f"Found 0 new notifications!")
             return None
 
-    except requests.exceptions.RequestException as e:
-        raise RuntimeError("Portal API request failed") from None
-    except json.JSONDecodeError as e:
-        raise RuntimeError("Portal returned invalid JSON") from None
 
+def portal_request(stage, request, url, expect_json=True, **kwargs):
+    import time
+    for attempt in range(3):
+        try:
+            response = request(url, timeout=20, **kwargs)
+            response.raise_for_status()
+        except requests.HTTPError as error:
+            code = error.response.status_code
+            reason = f"HTTP {code}"
+            if code not in (502, 503, 504) or stage != "announcements":
+                break
+        except (requests.Timeout, requests.ConnectionError) as error:
+            reason = type(error).__name__
+            if stage != "announcements":
+                break
+        except requests.RequestException as error:
+            reason = type(error).__name__
+            break
+        else:
+            if not expect_json:
+                return
+            try:
+                return response.json()
+            except ValueError:
+                reason = "invalid JSON"
+                break
+        if attempt < 2:
+            time.sleep(2 ** attempt)
+    raise CheckerError(f"Portal {stage}: {reason}") from None
 
 
 if __name__ == "__main__":

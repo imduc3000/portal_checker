@@ -10,6 +10,10 @@ from dotenv import load_dotenv
 STATE = Path('seen_notifications.json')
 
 
+class CheckerError(RuntimeError):
+    """Only use fixed diagnostic labels, never raw responses or URLs."""
+
+
 def load_state():
     # Refuse to silently reset damaged state, which would resend historical news.
     data = json.loads(STATE.read_text()) if STATE.exists() else {'seen_ids': []}
@@ -53,10 +57,15 @@ def send(name, config, text):
         response = requests.post(f'{host}/bot{token}/sendMessage',
                                  json={'chat_id': chat_id, 'text': text}, timeout=20)
         response.raise_for_status()
-        if response.json().get('ok') is not True:
+        body = response.json()
+        if body.get('ok') is not True:
+            code = body.get('error_code')
+            print(f"::error::{name} rejected message, code {code if type(code) is int else 'unknown'}")
             return False
         return True
-    except (requests.RequestException, ValueError, AttributeError):
+    except (requests.RequestException, ValueError, AttributeError) as error:
+        code = getattr(getattr(error, "response", None), "status_code", None)
+        print(f"::error::{name}: {type(error).__name__}, HTTP {code}")
         # Never print request exceptions: their URLs can contain bot tokens.
         return False
 
@@ -110,15 +119,23 @@ def run(fetch):
         elif token or chat or name == 'telegram':
             missing.append(name)
     if missing:
-        print('Incomplete channel settings: ' + ', '.join(missing))
+        print('::error::Incomplete channel settings: ' + ', '.join(missing))
+    stage = 'configuration'
     try:
         if not channels:
             raise ValueError('No configured channels')
+        stage = 'state load'
         state = load_state()
+        stage = 'Portal fetch'
         items = fetch() or []
+        stage = 'state save'
         save_state(state)
+        stage = 'delivery'
         failures = deliver(items, state, channels)
         return int(bool(failures or missing))
-    except (OSError, ValueError, RuntimeError, KeyError, TypeError, AttributeError):
-        print('Checker failed: check configuration, Portal response and state file; no state reset performed.')
+    except CheckerError as error:
+        print(f"::error::{error}")
+        return 1
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError, AttributeError) as error:
+        print(f"::error::{stage}: {type(error).__name__}")
         return 1
