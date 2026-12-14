@@ -113,9 +113,13 @@ class DeliveryTests(unittest.TestCase):
     def test_fetch_does_not_write_delivery_state(self):
         with patch.object(news_checker, 'load_dotenv'), patch.object(news_checker.requests, 'Session') as session:
             client = session.return_value
+            client.get.return_value.text = '<input value="test&amp;token" name="__RequestVerificationToken">'
             client.post.return_value.json.return_value = {'url': 'https://example.com/session'}
             client.get.return_value.json.return_value = [dict(id=123, tieuDe='Title', tomTatNoiDung='Summary', link='https://example.com', ngayDang='today')]
-            result = news_checker.check_for_update()
+            with patch.dict(os.environ, {"LOGIN_URL": "https://example.com/Login/SignIn"}):
+                result = news_checker.check_for_update()
+            self.assertEqual(client.get.call_args_list[0].args[0], "https://example.com/")
+            self.assertEqual(client.post.call_args.kwargs["data"]["__RequestVerificationToken"], "test&token")
             self.assertEqual(result[0]['id'], '123')
             self.assertFalse(self.path.exists())
 

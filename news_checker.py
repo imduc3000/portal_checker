@@ -1,10 +1,21 @@
 from __future__ import annotations
 import os
 from delivery import CheckerError
+from html.parser import HTMLParser
+from urllib.parse import urljoin
 from typing import List, Dict
 
 import requests
 from dotenv import load_dotenv
+
+class LoginForm(HTMLParser):
+    token = None
+
+    def handle_starttag(self, tag, attrs):
+        fields = dict(attrs)
+        if tag == "input" and fields.get("name") == "__RequestVerificationToken":
+            self.token = fields.get("value")
+
 
 def check_for_update() -> List[Dict] | None: 
     load_dotenv()
@@ -26,6 +37,13 @@ def check_for_update() -> List[Dict] | None:
     }
 
     with session:
+        # Pair the form token with the cookie issued to this exact session.
+        page = portal_request("login page", session.get, urljoin(login_url, "/"), expect_json=False)
+        form = LoginForm()
+        form.feed(page.text)
+        if not form.token:
+            raise CheckerError("Portal login page: missing verification token")
+        payload["__RequestVerificationToken"] = form.token
         data = portal_request("login", session.post, login_url, data=payload)
         if not isinstance(data, dict) or not isinstance(data.get("url"), str) or not data["url"]:
             raise CheckerError("Portal login: missing session URL")
@@ -76,7 +94,7 @@ def portal_request(stage, request, url, expect_json=True, **kwargs):
             break
         else:
             if not expect_json:
-                return
+                return response
             try:
                 return response.json()
             except ValueError:

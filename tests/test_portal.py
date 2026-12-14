@@ -27,3 +27,11 @@ class PortalTests(unittest.TestCase):
         get.return_value.json.side_effect = ValueError('secret')
         with self.assertRaisesRegex(CheckerError, '^Portal announcements: invalid JSON$'):
             portal_request('announcements', get, 'secret')
+
+    @patch('news_checker.requests.Session')
+    def test_missing_form_token_stops_before_login(self, session):
+        from news_checker import check_for_update
+        session.return_value.get.return_value.text = '<html></html>'
+        with self.assertRaisesRegex(CheckerError, 'missing verification token'):
+            check_for_update()
+        session.return_value.post.assert_not_called()
